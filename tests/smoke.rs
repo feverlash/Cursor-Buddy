@@ -1,4 +1,5 @@
 use buddy_pet_rs::art::{Act, Art, ALL_NAMES};
+use buddy_pet_rs::pointer::render_pointer;
 use buddy_pet_rs::sounds;
 use buddy_pet_rs::wpf::{DrawingContext, Transform};
 use tiny_skia::{Pixmap, Transform as SkTransform};
@@ -81,4 +82,13 @@ fn all_38_voices_and_purr_synthesize_clean_pcm() {
     let purr = sounds::purr_samples();
     assert!(purr.len() > 1000, "empty purr");
     assert!(purr.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+}
+
+#[test]
+fn all_38_pointer_charms_render_visible_pixels() {
+    for &name in ALL_NAMES {
+        let pm = render_pointer(name, 32);
+        let opaque = pm.data().chunks_exact(4).filter(|px| px[3] > 20).count();
+        assert!(opaque > 20, "{name}: pointer charm too sparse ({opaque})");
+    }
 }

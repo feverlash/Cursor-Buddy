@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use buddy_pet_rs::art::ALL_NAMES;
 use buddy_pet_rs::icon::render_app_icon_rgba;
 use buddy_pet_rs::platform::{self, OverlayWindow, VolumeWatcher};
+use buddy_pet_rs::pointer::render_pointer;
 use buddy_pet_rs::settings::{RotateMode, Settings};
 use buddy_pet_rs::sounds;
 use buddy_pet_rs::window::{BuddyState, PendingSound, TickInput};
@@ -67,6 +68,7 @@ struct MenuIds {
     startup: CheckMenuItem,
     chars: Vec<(String, CheckMenuItem)>,
     sizes: Vec<(f64, CheckMenuItem)>,
+    pointers: Vec<(bool, CheckMenuItem)>,
     quit: MenuId,
 }
 
@@ -97,6 +99,14 @@ fn build_tray() -> (TrayIcon, MenuIds) {
         sizes.push((val, item));
     }
 
+    let pointer_sub = Submenu::new("Pointer", true);
+    let mut pointers = Vec::new();
+    for (lbl, themed) in [("Themed", true), ("Normal", false)] {
+        let item = CheckMenuItem::new(lbl, true, false, None);
+        let _ = pointer_sub.append(&item);
+        pointers.push((themed, item));
+    }
+
     let _ = menu.append(&settings_item);
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&pause_item);
@@ -106,6 +116,7 @@ fn build_tray() -> (TrayIcon, MenuIds) {
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&char_sub);
     let _ = menu.append(&size_sub);
+    let _ = menu.append(&pointer_sub);
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&startup_item);
     let _ = menu.append(&quit_item);
@@ -119,6 +130,7 @@ fn build_tray() -> (TrayIcon, MenuIds) {
         startup: startup_item,
         chars,
         sizes,
+        pointers,
         quit: quit_item.id().clone(),
     };
 
@@ -139,6 +151,12 @@ struct App {
     dpi: f64,
     buddy: BuddyState,
     overlay: OverlayWindow,
+    charm: OverlayWindow,
+    charm_colour: String,
+    charm_size: u32,
+    charm_pm: Pixmap,
+    charm_pos: (i32, i32),
+    charm_dirty: bool,
     vol: VolumeWatcher,
     audio: AudioPlayer,
     pixmap: Pixmap,
@@ -161,6 +179,39 @@ impl App {
         }
         for (val, item) in &self.menu_ids.sizes {
             item.set_checked((cfg.size - *val).abs() < 0.05);
+        }
+        for (themed, item) in &self.menu_ids.pointers {
+            item.set_checked(cfg.pointer_charm == *themed);
+        }
+    }
+
+    fn update_charm(&mut self, mx: i32, my: i32) {
+        let show = self.buddy.cfg.pointer_charm
+            && !self.buddy.paused
+            && !(self.buddy.cfg.hide_fullscreen && self.last_cached_fullscreen);
+        if !show {
+            self.charm.set_visible(false);
+            return;
+        }
+        let sz = (32.0 * self.dpi).round().max(16.0) as u32;
+        let off = (12.0 * self.dpi).round() as i32;
+        let cx = mx + off;
+        let cy = my + off;
+        if self.charm_dirty || self.charm_colour != self.buddy.cfg.colour || self.charm_size != sz {
+            self.charm_colour = self.buddy.cfg.colour.clone();
+            self.charm_size = sz;
+            self.charm_pm = render_pointer(&self.charm_colour, sz);
+            self.charm_dirty = false;
+            self.charm_pos = (cx, cy);
+            self.charm.present(&self.charm_pm, cx, cy);
+            self.charm.set_visible(true);
+            self.charm.move_to(cx, cy);
+        } else {
+            self.charm.set_visible(true);
+            if self.charm_pos != (cx, cy) {
+                self.charm_pos = (cx, cy);
+                self.charm.move_to(cx, cy);
+            }
         }
     }
 
@@ -211,6 +262,10 @@ impl App {
             }
             UiAction::SetSize(val) => {
                 self.buddy.cfg.size = val;
+                self.buddy.cfg.save();
+            }
+            UiAction::SetPointer(themed) => {
+                self.buddy.cfg.pointer_charm = themed;
                 self.buddy.cfg.save();
             }
             UiAction::ToggleSound => {
@@ -319,6 +374,8 @@ impl ApplicationHandler for App {
                 }
             } else if let Some((val, _)) = self.menu_ids.sizes.iter().find(|(_, it)| it.id() == &ev.id) {
                 self.apply_ui_action(UiAction::SetSize(*val), event_loop);
+            } else if let Some((themed, _)) = self.menu_ids.pointers.iter().find(|(_, it)| it.id() == &ev.id) {
+                self.apply_ui_action(UiAction::SetPointer(*themed), event_loop);
             }
         }
 
@@ -355,6 +412,9 @@ impl ApplicationHandler for App {
             self.next_tick = now;
         }
 
+        let (mx, my) = platform::cursor_pos();
+        self.update_charm(mx, my);
+
         // Strict frame-pacing gate so OS messages never trigger tight re-render loops
         if now < self.next_tick {
             if let Some(ref mut win) = self.settings_win {
@@ -367,7 +427,6 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let (mx, my) = platform::cursor_pos();
         if self.buddy.fullscreen_flag_due {
             self.last_cached_fullscreen = platform::is_fullscreen_active();
         }
@@ -427,9 +486,13 @@ fn main() {
     cfg.check_rotation(ALL_NAMES, true, platform::logon_time());
     let (mx, my) = platform::cursor_pos();
     let overlay = OverlayWindow::new().expect("overlay window");
+    let charm = OverlayWindow::new_charm().expect("charm window");
     let (tray, menu_ids) = build_tray();
     let dpi = platform::default_dpi();
     let init_sz = (210.0 * cfg.scale() * dpi).round().max(16.0) as u32;
+    let charm_sz = (32.0 * dpi).round().max(16.0) as u32;
+    let charm_colour = cfg.colour.clone();
+    let charm_pm = render_pointer(&charm_colour, charm_sz);
 
     let mut app = App {
         start: Instant::now(),
@@ -438,6 +501,12 @@ fn main() {
         dpi,
         buddy: BuddyState::new(cfg, mx, my, 0.0),
         overlay,
+        charm,
+        charm_colour,
+        charm_size: charm_sz,
+        charm_pm,
+        charm_pos: (i32::MIN, i32::MIN),
+        charm_dirty: true,
         vol: VolumeWatcher::new(),
         audio: AudioPlayer::spawn(),
         pixmap: Pixmap::new(init_sz, init_sz).expect("pixmap"),

@@ -277,11 +277,21 @@ pub struct OverlayWindow {
     last_left: bool,
     last_right: bool,
     last_mid: bool,
+    last_w: u32,
+    last_h: u32,
     visible: bool,
 }
 
 impl OverlayWindow {
     pub fn new() -> Result<Self, String> {
+        Self::create_window(3, true)
+    }
+
+    pub fn new_charm() -> Result<Self, String> {
+        Self::create_window(4, false)
+    }
+
+    fn create_window(level: isize, start_visible: bool) -> Result<Self, String> {
         unsafe {
             let pool = objc_autoreleasePoolPush();
             let ns_win_cls = cls("NSWindow");
@@ -291,11 +301,12 @@ impl OverlayWindow {
                 return Err("AppKit classes unavailable".into());
             }
 
+            let init_sz = if start_visible { 168.0 } else { 32.0 };
             let init_rect = CGRect {
                 origin: CGPoint { x: 0.0, y: 0.0 },
                 size: CGSize {
-                    width: 168.0,
-                    height: 168.0,
+                    width: init_sz,
+                    height: init_sz,
                 },
             };
             // NSWindowStyleMaskBorderless = 0, NSBackingStoreBuffered = 2, defer = NO
@@ -311,8 +322,8 @@ impl OverlayWindow {
             msg1_void_id(window, sel("setBackgroundColor:"), clear);
             msg1_void_bool(window, sel("setHasShadow:"), 0);
             msg1_void_bool(window, sel("setIgnoresMouseEvents:"), 1);
-            // NSFloatingWindowLevel = 3 (always on top of regular windows)
-            msg1_void_isize(window, sel("setLevel:"), 3);
+            // NSFloatingWindowLevel = 3 (buddy), 4 (charm strictly above buddy)
+            msg1_void_isize(window, sel("setLevel:"), level);
             // CanJoinAllSpaces (1<<0) | Stationary (1<<4) | IgnoresCycle (1<<6)
             msg1_void_usize(window, sel("setCollectionBehavior:"), (1 << 0) | (1 << 4) | (1 << 6));
             msg1_void_bool(window, sel("setReleasedWhenClosed:"), 0);
@@ -326,7 +337,9 @@ impl OverlayWindow {
                 msg1_void_f64(layer, sel("setContentsScale:"), scale);
             }
 
-            msg0_void(window, sel("orderFrontRegardless"));
+            if start_visible {
+                msg0_void(window, sel("orderFrontRegardless"));
+            }
             let color_space = CGColorSpaceCreateDeviceRGB();
             objc_autoreleasePoolPop(pool);
 
@@ -337,8 +350,37 @@ impl OverlayWindow {
                 last_left: false,
                 last_right: false,
                 last_mid: false,
-                visible: true,
+                last_w: 0,
+                last_h: 0,
+                visible: start_visible,
             })
+        }
+    }
+
+    pub fn move_to(&mut self, x: i32, y: i32) {
+        if self.last_w == 0 || self.last_h == 0 {
+            return;
+        }
+        let scale = default_dpi();
+        let lx = x as f64 / scale;
+        let ly = y as f64 / scale;
+        let lw = self.last_w as f64 / scale;
+        let lh = self.last_h as f64 / scale;
+        let main_h = unsafe { CGDisplayBounds(CGMainDisplayID()).size.height };
+        let frame = CGRect {
+            origin: CGPoint {
+                x: lx,
+                y: main_h - ly - lh,
+            },
+            size: CGSize {
+                width: lw,
+                height: lh,
+            },
+        };
+        unsafe {
+            let pool = objc_autoreleasePoolPush();
+            msg2_void_rect_bool(self.window, sel("setFrame:display:"), frame, 0);
+            objc_autoreleasePoolPop(pool);
         }
     }
 
@@ -369,6 +411,8 @@ impl OverlayWindow {
         if w == 0 || h == 0 || self.layer.is_null() || self.color_space.is_null() {
             return;
         }
+        self.last_w = w;
+        self.last_h = h;
         // Convert top-left physical pixels back to AppKit logical points (bottom-left origin).
         let scale = default_dpi();
         let lx = x as f64 / scale;

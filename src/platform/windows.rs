@@ -33,10 +33,11 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorInfo, GetCursorPos,
-    GetSystemMetrics, LoadCursorW, PeekMessageW, RegisterClassW, ShowWindow, TranslateMessage,
-    UpdateLayeredWindow, CURSORINFO, IDC_APPSTARTING, IDC_WAIT, MSG, PM_REMOVE, SM_SWAPBUTTON,
-    SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_INPUT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetSystemMetrics, LoadCursorW, PeekMessageW, RegisterClassW, SetWindowPos, ShowWindow,
+    TranslateMessage, UpdateLayeredWindow, CURSORINFO, HWND_TOPMOST, IDC_APPSTARTING, IDC_WAIT,
+    MSG, PM_REMOVE, SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
+    ULW_ALPHA, WM_INPUT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use crate::window::{MouseRaw, ScreenRect};
@@ -103,6 +104,14 @@ pub struct OverlayWindow {
 
 impl OverlayWindow {
     pub fn new() -> Result<Self, String> {
+        Self::create_window(true)
+    }
+
+    pub fn new_charm() -> Result<Self, String> {
+        Self::create_window(false)
+    }
+
+    fn create_window(register_raw: bool) -> Result<Self, String> {
         unsafe {
             let hinst: HINSTANCE = GetModuleHandleW(null());
             let cls_name = wide("CursorBuddyRsOverlay");
@@ -113,7 +122,7 @@ impl OverlayWindow {
                 ..zeroed()
             };
             RegisterClassW(&wc);
-            let title = wide("Cursor Buddy");
+            let title = wide(if register_raw { "Cursor Buddy" } else { "Cursor Buddy Charm" });
             let hwnd = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
                 cls_name.as_ptr(),
@@ -121,8 +130,8 @@ impl OverlayWindow {
                 WS_POPUP,
                 0,
                 0,
-                168,
-                168,
+                if register_raw { 168 } else { 32 },
+                if register_raw { 168 } else { 32 },
                 null_mut(),
                 null_mut(),
                 hinst,
@@ -131,7 +140,9 @@ impl OverlayWindow {
             if hwnd.is_null() {
                 return Err("CreateWindowExW failed".into());
             }
-            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            if register_raw {
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
 
             let mem_dc = CreateCompatibleDC(null_mut());
             WAIT_CURSOR.get_or_init(|| LoadCursorW(null_mut(), IDC_WAIT) as usize);
@@ -144,10 +155,18 @@ impl OverlayWindow {
                 dib_bits: null_mut(),
                 dib_w: 0,
                 dib_h: 0,
-                visible: true,
+                visible: register_raw,
             };
-            s.register_raw_mouse();
+            if register_raw {
+                s.register_raw_mouse();
+            }
             Ok(s)
+        }
+    }
+
+    pub fn move_to(&self, x: i32, y: i32) {
+        unsafe {
+            SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 

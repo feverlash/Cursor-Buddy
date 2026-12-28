@@ -35,6 +35,7 @@ pub enum UiAction {
     StepInterval(i32),
     ToggleAllCast,
     SetSize(f64),
+    SetPointer(bool),
     ToggleSound,
     ToggleFullscreen,
     ToggleStartup,
@@ -157,7 +158,7 @@ impl SettingsWindow {
         let cols = (((lw - pad * 2.0 + gap) / (card_w + gap)).floor() as usize).max(2);
         let rows = (ALL_NAMES.len() + cols - 1) / cols;
         let grid_h = rows as f64 * (card_h + gap);
-        let options_h = 176.0;
+        let options_h = 202.0;
         let total_content = grid_h + options_h + 24.0;
         self.max_scroll = (total_content - (body_bot - body_top)).max(0.0);
         self.scroll_y = self.scroll_y.clamp(0.0, self.max_scroll);
@@ -239,7 +240,7 @@ impl SettingsWindow {
 
             // Options section below card grid
             let oy = grid_y0 + grid_h + 14.0;
-            let opt_card = Rect::new(pad, oy, lw - pad * 2.0, 146.0);
+            let opt_card = Rect::new(pad, oy, lw - pad * 2.0, 172.0);
             dc.draw_rounded_rectangle(
                 Some(&Brush::from_color(CARD)),
                 Some(&Pen::round(Brush::from_color(BORDER), 1.0)),
@@ -247,26 +248,37 @@ impl SettingsWindow {
                 12.0,
                 12.0,
             );
-            // Left column: Size
+            // Left column: Size + Pointer charm
             let lx = pad + 20.0;
-            dc.draw_text("SIZE", 13.0, &Brush::from_color(INK), Point::new(lx, oy + 18.0));
+            dc.draw_text("SIZE", 12.5, &Brush::from_color(INK), Point::new(lx, oy + 16.0));
             let sizes = [("SMALL", 0.7), ("MEDIUM", 1.0), ("LARGE", 1.4)];
             let mut sx = lx;
             for (lbl, val) in sizes {
                 let active = (cfg.size - val).abs() < 0.05;
                 let bw = 88.0;
-                let br = Rect::new(sx, oy + 46.0, bw, 34.0);
+                let br = Rect::new(sx, oy + 38.0, bw, 32.0);
                 draw_pill(&mut dc, br, lbl, active, hovered(br));
                 if my >= body_top && my <= body_bot {
                     push_hit(&mut self.hits, br, UiAction::SetSize(val));
                 }
                 sx += bw + 8.0;
             }
+            dc.draw_text("POINTER", 12.5, &Brush::from_color(INK), Point::new(lx, oy + 82.0));
+            let mut px = lx;
+            for (lbl, themed) in [("THEMED", true), ("NORMAL", false)] {
+                let bw = 96.0;
+                let br = Rect::new(px, oy + 104.0, bw, 32.0);
+                draw_pill(&mut dc, br, lbl, cfg.pointer_charm == themed, hovered(br));
+                if my >= body_top && my <= body_bot {
+                    push_hit(&mut self.hits, br, UiAction::SetPointer(themed));
+                }
+                px += bw + 8.0;
+            }
             dc.draw_text(
                 "MOUSE ONLY - NO NETWORK - NO CURSOR OVERRIDE",
                 9.5,
                 &Brush::from_color(MUTED),
-                Point::new(lx, oy + 106.0),
+                Point::new(lx, oy + 148.0),
             );
 
             // Right column: Toggles
@@ -277,14 +289,14 @@ impl SettingsWindow {
                 ("START AT LOGIN", startup, UiAction::ToggleStartup),
                 ("PAUSE (HIDE BUDDY)", paused, UiAction::TogglePause),
             ];
-            let mut sy = oy + 18.0;
+            let mut sy = oy + 26.0;
             for (lbl, on, act) in switches {
                 let tr = Rect::new(rx, sy, 280.0, 26.0);
                 draw_switch(&mut dc, rx, sy + 2.0, lbl, on);
                 if my >= body_top && my <= body_bot {
                     push_hit(&mut self.hits, tr, act);
                 }
-                sy += 30.0;
+                sy += 32.0;
             }
 
             dc.pop();

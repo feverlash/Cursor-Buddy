@@ -38,6 +38,7 @@ impl RotateMode {
 pub struct Settings {
     pub sound: bool,
     pub hide_fullscreen: bool,
+    pub pointer_charm: bool,
     pub colour: String,
     pub rotate: RotateMode,
     pub every_minutes: i32,
@@ -55,6 +56,7 @@ impl Default for Settings {
         Self {
             sound: true,
             hide_fullscreen: true,
+            pointer_charm: true,
             colour: "Cat Orange".to_string(),
             rotate: RotateMode::Off,
             every_minutes: 30,
@@ -101,6 +103,7 @@ impl Settings {
             match k.trim() {
                 "sound" => s.sound = flag,
                 "hidefullscreen" => s.hide_fullscreen = flag,
+                "yarnpointer" => s.pointer_charm = flag,
                 "startatlogin" => s.start_at_login = flag,
                 "colour" => {
                     if valid_names.contains(&v) {
@@ -169,6 +172,7 @@ impl Settings {
         let content = [
             format!("sound={}", if self.sound { 1 } else { 0 }),
             format!("hidefullscreen={}", if self.hide_fullscreen { 1 } else { 0 }),
+            format!("yarnpointer={}", if self.pointer_charm { 1 } else { 0 }),
             format!("startatlogin={}", if self.start_at_login { 1 } else { 0 }),
             format!("colour={}", self.colour),
             format!("rotate={}", self.rotate.as_str()),
