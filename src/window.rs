@@ -688,16 +688,19 @@ impl BuddyState {
             self.walk_time = 0.0;
             return;
         }
-        // Walk calmly for the first 3 seconds, then smoothly accelerate into a visible run.
+        // Walk calmly for the first 1.5 seconds, then run with continuous progressive acceleration.
         self.walk_time += dt;
-        let sprint = ((self.walk_time - 3.0) / 0.6).clamp(0.0, 1.0);
-        let max_v = (180.0 + 340.0 * sprint) * s;
-        let target_v = (dist * (2.2 + 2.5 * sprint)).clamp(45.0 * s, max_v);
+        let run_t = (self.walk_time - 1.5).max(0.0);
+        let sprint = (run_t / 0.5).min(1.0);
+        let max_v = (180.0 + 260.0 * run_t + 90.0 * run_t * run_t).min(4500.0) * s;
+        let gain = 2.2 + 2.5 * sprint + (0.8 * run_t).min(4.0);
+        let target_v = (dist * gain).clamp(45.0 * s, max_v);
         self.speed += (target_v - self.speed) * (1.0 - (-dt * (8.0 + 6.0 * sprint)).exp());
         let step = dist.min(self.speed * dt);
         self.x += (tx / dist) * step;
         self.y += (ty / dist) * step;
-        self.phase += (step / s / 7.0 / self.art.shrink.max(0.1)).min(dt * (12.0 + 12.0 * sprint));
+        let phase_cap = 12.0 + 14.0 * sprint + 4.0 * run_t.min(3.0);
+        self.phase += (step / s / 7.0 / self.art.shrink.max(0.1)).min(dt * phase_cap);
         if dist > 6.0 * s {
             self.yaw = ty.atan2(tx);
         }
@@ -721,7 +724,7 @@ impl BuddyState {
         let idle = now - self.last_move;
         let rest = if self.asleep {
             3
-        } else if idle > self.cfg.sleep_after - 4.0 {
+        } else if idle > self.cfg.sleep_after - 10.0 {
             2
         } else if idle > 2.5 {
             1
@@ -743,14 +746,14 @@ impl BuddyState {
         if eff_act == Act::Purr && playful {
             self.yaw = if mx > self.x { 0.6 } else { PI - 0.6 };
         }
-        let run_ramp = if self.moving { ((self.walk_time - 3.0) / 0.5).clamp(0.0, 1.0) } else { 0.0 };
+        let run_ramp = if self.moving { ((self.walk_time - 1.5) / 0.5).clamp(0.0, 1.0) } else { 0.0 };
         self.art.rush = run_ramp.max((self.speed / (550.0 * s)).min(1.0));
         let act_t = if self.asleep && self.act == Act::None {
             idle - self.cfg.sleep_after + 0.01
         } else {
             now - self.act_start
         };
-        let running = self.moving && (self.walk_time >= 3.0 || self.speed > 750.0 * s);
+        let running = self.moving && (self.walk_time >= 1.5 || self.speed > 750.0 * s);
         let blink = now > self.next_blink;
         self.art.v_step(eff_act, act_t, self.moving, running, self.phase, rest, blink, self.yaw, now, dt);
 
@@ -820,4 +823,40 @@ pub fn render_portrait(name: &str, w: u32, h: u32) -> Pixmap {
     dc.pop();
     dc.pop();
     pm
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_starts_at_1_5s_and_keeps_accelerating() {
+        let mut b = BuddyState::new(Settings::default(), 0, 0, 0.0);
+        let s = b.cfg.scale();
+        let dt = 0.05;
+        let mut v_1 = 0.0;
+        let mut v_2 = 0.0;
+        let mut v_3_5 = 0.0;
+        let mut v_5 = 0.0;
+        for step in 1..=100 {
+            // Keep target far ahead so speed is never clamped by arrival distance.
+            let gx = b.x + 10_000.0;
+            let gy = b.y;
+            b.move_toward(gx, gy, s, dt);
+            let t = step as f64 * dt;
+            if (t - 1.0).abs() < 0.01 {
+                v_1 = b.speed;
+            } else if (t - 2.0).abs() < 0.01 {
+                v_2 = b.speed;
+            } else if (t - 3.5).abs() < 0.01 {
+                v_3_5 = b.speed;
+            } else if (t - 5.0).abs() < 0.01 {
+                v_5 = b.speed;
+            }
+        }
+        assert!(v_1 <= 180.0 * s + 1e-3, "should still walk at 1.0s: {v_1}");
+        assert!(v_2 > 180.0 * s, "should accelerate after 1.5s: {v_2}");
+        assert!(v_3_5 > v_2 * 1.5, "should keep accelerating at 3.5s: {v_2} -> {v_3_5}");
+        assert!(v_5 > v_3_5 * 1.4, "should keep accelerating at 5.0s: {v_3_5} -> {v_5}");
+    }
 }
