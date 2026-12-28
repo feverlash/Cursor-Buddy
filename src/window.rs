@@ -688,11 +688,11 @@ impl BuddyState {
             self.walk_time = 0.0;
             return;
         }
-        // Walk calmly for the first 3 seconds, then smoothly accelerate into a run (triggers run anim > 750 * s).
+        // Walk calmly for the first 3 seconds, then smoothly accelerate into a visible run.
         self.walk_time += dt;
-        let sprint = ((self.walk_time - 3.0) / 0.8).clamp(0.0, 1.0);
-        let max_v = (180.0 + 640.0 * sprint) * s;
-        let target_v = (dist * (2.2 + 3.0 * sprint)).clamp(45.0 * s, max_v);
+        let sprint = ((self.walk_time - 3.0) / 0.6).clamp(0.0, 1.0);
+        let max_v = (180.0 + 340.0 * sprint) * s;
+        let target_v = (dist * (2.2 + 2.5 * sprint)).clamp(45.0 * s, max_v);
         self.speed += (target_v - self.speed) * (1.0 - (-dt * (8.0 + 6.0 * sprint)).exp());
         let step = dist.min(self.speed * dt);
         self.x += (tx / dist) * step;
@@ -743,13 +743,14 @@ impl BuddyState {
         if eff_act == Act::Purr && playful {
             self.yaw = if mx > self.x { 0.6 } else { PI - 0.6 };
         }
-        self.art.rush = (self.speed / (550.0 * s)).min(1.0);
+        let run_ramp = if self.moving { ((self.walk_time - 3.0) / 0.5).clamp(0.0, 1.0) } else { 0.0 };
+        self.art.rush = run_ramp.max((self.speed / (550.0 * s)).min(1.0));
         let act_t = if self.asleep && self.act == Act::None {
             idle - self.cfg.sleep_after + 0.01
         } else {
             now - self.act_start
         };
-        let running = self.speed > 750.0 * s;
+        let running = self.moving && (self.walk_time >= 3.0 || self.speed > 750.0 * s);
         let blink = now > self.next_blink;
         self.art.v_step(eff_act, act_t, self.moving, running, self.phase, rest, blink, self.yaw, now, dt);
 
