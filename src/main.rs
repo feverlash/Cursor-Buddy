@@ -7,15 +7,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use buddy_pet_rs::art::ALL_NAMES;
+use buddy_pet_rs::icon::render_app_icon_rgba;
 use buddy_pet_rs::platform::{self, OverlayWindow, VolumeWatcher};
 use buddy_pet_rs::settings::{RotateMode, Settings};
 use buddy_pet_rs::sounds;
 use buddy_pet_rs::window::{BuddyState, PendingSound, TickInput};
-use buddy_pet_rs::wpf::{Brush, Color, DrawingContext, Geometry, PathCmd, Pen, Point, FillRule};
 use rodio::buffer::SamplesBuffer;
 use rodio::{OutputStream, Sink};
 use settings_ui::{step_interval, SettingsWindow, UiAction};
-use tiny_skia::{Pixmap, Transform as SkTransform};
+use tiny_skia::Pixmap;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
 use winit::application::ApplicationHandler;
@@ -53,28 +53,9 @@ impl AudioPlayer {
     }
 }
 
-/// Generates a crisp 32x32 RGBA tray icon purely from vector math (zero `.ico`/`.png` files).
+/// Generates a crisp 64x64 RGBA tray icon directly from pure-Rust vector math (zero asset files).
 fn make_tray_icon() -> Icon {
-    let mut pm = Pixmap::new(32, 32).expect("tray pixmap");
-    let cmds = vec![
-        PathCmd::MoveTo(Point::new(7.0, 3.0), true),
-        PathCmd::LineTo(Point::new(7.0, 25.5)),
-        PathCmd::LineTo(Point::new(12.3, 20.6)),
-        PathCmd::LineTo(Point::new(16.0, 29.0)),
-        PathCmd::LineTo(Point::new(20.0, 27.2)),
-        PathCmd::LineTo(Point::new(16.4, 19.0)),
-        PathCmd::LineTo(Point::new(23.7, 18.6)),
-    ];
-    let arrow = Geometry::stream(cmds, FillRule::Nonzero);
-    let mut edge = Pen::new(Some(Brush::from_color(Color::from_rgb(20, 22, 26))), 2.4);
-    edge.join = tiny_skia::LineJoin::Round;
-    edge.cap = tiny_skia::LineCap::Round;
-    {
-        let mut pm_mut = pm.as_mut();
-        let mut dc = DrawingContext::new(&mut pm_mut, SkTransform::identity());
-        dc.draw_geometry(Some(&Brush::white()), Some(&edge), &arrow);
-    }
-    Icon::from_rgba(pm.data().to_vec(), 32, 32).expect("tray icon")
+    Icon::from_rgba(render_app_icon_rgba(64), 64, 64).expect("tray icon")
 }
 
 struct MenuIds {

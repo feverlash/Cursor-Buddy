@@ -11,6 +11,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowAttributes};
 
 use buddy_pet_rs::art::ALL_NAMES;
+use buddy_pet_rs::icon::render_app_icon_rgba;
 use buddy_pet_rs::settings::{RotateMode, Settings, HOUR_STEPS, MINUTE_STEPS};
 use buddy_pet_rs::window::render_portrait;
 use buddy_pet_rs::wpf::{measure_text, Brush, Color, DrawingContext, Pen, Point, Rect};
@@ -56,8 +57,10 @@ pub struct SettingsWindow {
 
 impl SettingsWindow {
     pub fn open(event_loop: &ActiveEventLoop) -> Result<Self, String> {
+        let win_icon = winit::window::Icon::from_rgba(render_app_icon_rgba(64), 64, 64).ok();
         let attrs = WindowAttributes::default()
             .with_title("Cursor Buddy settings")
+            .with_window_icon(win_icon)
             .with_inner_size(LogicalSize::new(980.0, 680.0))
             .with_min_inner_size(LogicalSize::new(620.0, 420.0));
         let window = Rc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
