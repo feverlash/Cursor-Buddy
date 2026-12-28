@@ -412,6 +412,14 @@ impl ApplicationHandler for App {
 }
 
 fn main() {
+    // Utility flag used by `bundle-mac.sh` to generate AppIcon.icns directly from `src/icon.rs`.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 3 && args[1] == "--export-icon" {
+        let pm = buddy_pet_rs::icon::render_app_icon(1024);
+        pm.save_png(&args[2]).expect("save icon png");
+        return;
+    }
+
     // Create EventLoop FIRST so winit enables Per-Monitor DPI Awareness V2 before we query DPI,
     // and so OverlayWindow's RegisterRawInputDevices is NOT overwritten by winit's RIDEV_REMOVE!
     let event_loop = EventLoop::new().expect("event loop");

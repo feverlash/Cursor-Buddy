@@ -1,0 +1,40 @@
+name: Build macOS (.app)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Run unit & smoke tests (native arch)
+        if: matrix.arch == 'arm64'
+        run: cargo test --lib
+
+      - name: Build and bundle CursorBuddy.app
+        run: |
+          chmod +x bundle-mac.sh
+          ./bundle-mac.sh ${{ matrix.target }}
+          zip -r "CursorBuddy-macos-${{ matrix.arch }}.zip" CursorBuddy.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CursorBuddy-macos-${{ matrix.arch }}
+          path: CursorBuddy-macos-${{ matrix.arch }}.zip
