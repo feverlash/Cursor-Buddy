@@ -28,13 +28,16 @@ jobs:
         if: matrix.arch == 'arm64'
         run: cargo test --lib
 
-      - name: Build and bundle CursorBuddy.app
+      - name: Build and bundle CursorBuddy.app (.dmg preserves +x permissions)
         run: |
           chmod +x bundle-mac.sh
           ./bundle-mac.sh ${{ matrix.target }}
-          zip -r "CursorBuddy-macos-${{ matrix.arch }}.zip" CursorBuddy.app
+          mkdir -p dmg_root
+          cp -R CursorBuddy.app dmg_root/
+          ln -s /Applications dmg_root/Applications
+          hdiutil create -volname "Cursor Buddy" -srcfolder dmg_root -ov -format UDZO "CursorBuddy-macos-${{ matrix.arch }}.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
           name: CursorBuddy-macos-${{ matrix.arch }}
-          path: CursorBuddy-macos-${{ matrix.arch }}.zip
+          path: CursorBuddy-macos-${{ matrix.arch }}.dmg
